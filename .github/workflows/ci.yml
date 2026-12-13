@@ -102,7 +102,7 @@ jobs:
       - run: npm run test:e2e
       - name: Upload logs and reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-artifacts
           path: |
