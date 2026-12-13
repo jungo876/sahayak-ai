@@ -52,3 +52,7 @@ next-env.d.ts
 /blob-report/
 /coverage/
 *.log
+
+# local-only notes and generated reports
+/_private/
+load-test-results.json

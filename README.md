@@ -1,5 +1,23 @@
 # Sahayak AI — AI Business Automation Platform
 
+![CI](https://github.com/jungo876/sahayak-ai/actions/workflows/ci.yml/badge.svg)
+![tests](https://img.shields.io/badge/tests-187-3ecf8e)
+![license](https://img.shields.io/badge/license-MIT-lightgrey)
+
+**An AI front office for Indian small businesses.** It answers customers on the website and WhatsApp
+from the business's own documents, hands the chat to a person when needed, and turns every
+conversation into a tracked lead.
+
+![Shared inbox: the AI answers a WhatsApp customer, and a team member can take over](public/product/inbox.png)
+
+| Owner dashboard | Sales pipeline (drag and drop) |
+|---|---|
+| ![Dashboard](public/product/dashboard.png) | ![Pipeline](public/product/pipeline.png) |
+
+*Screenshots use the fictional demo data from `npm run seed:demo`.*
+
+## What it is
+
 A multi-tenant SaaS for small and medium businesses in India: an **AI chatbot trained on the
 business's own documents (RAG)** that answers on the **website and on WhatsApp**, a **shared team
 inbox** with human takeover, **lead capture and CRM**, **appointments with reminders**,
@@ -17,8 +35,21 @@ The product name is white-label (`NEXT_PUBLIC_APP_NAME`).
 
 > **Status:** the codebase is production-oriented and fully tested locally. It has **not** been
 > deployed to a public environment or load-tested at production scale.
-> [OVERNIGHT_REPORT.md](OVERNIGHT_REPORT.md) and
-> [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) give an honest assessment.
+> [docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md) gives an honest assessment.
+
+### Engineering highlights
+
+- **Tenant isolation in the database:** every table has Postgres Row Level Security, so a bug in
+  application code still can't leak one business's data to another.
+- **Hybrid RAG:** pgvector similarity and Postgres full-text search, merged with reciprocal rank
+  fusion. Answers carry validated citations, and retrieved documents are treated as data, not
+  instructions, to defend against prompt injection.
+- **A job queue without a broker:** a Postgres queue (`FOR UPDATE SKIP LOCKED`) with retries,
+  backoff and exactly-once workflow steps, run by a separate worker process.
+- **Provider-agnostic AI:** Claude, any OpenAI-compatible API, or free local Ollama, with fallback
+  between providers and an extractive answer when all of them are down.
+- **Tested against real services:** integration tests run on a real Postgres, Redis, SMTP and
+  storage, not mocks.
 
 ## Features
 
@@ -117,14 +148,18 @@ Emails sent locally appear in Mailpit at http://127.0.0.1:54324.
 
 | Topic | File |
 |---|---|
-| Architecture, diagrams, module map | [ARCHITECTURE.md](ARCHITECTURE.md), [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md) |
-| Decisions (ADRs) and assumptions | [ARCHITECTURE_DECISIONS.md](ARCHITECTURE_DECISIONS.md), [ASSUMPTIONS.md](ASSUMPTIONS.md) |
-| Database, RLS, indexes | [DATABASE_DESIGN.md](DATABASE_DESIGN.md) |
-| Security and threat model | [SECURITY.md](SECURITY.md) |
-| Configuration (every env var) | [ENVIRONMENT.md](ENVIRONMENT.md), [.env.example](.env.example) |
-| Deployment, backups, DR | [DEPLOYMENT.md](DEPLOYMENT.md), [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md) |
-| Performance and scaling | [PERFORMANCE.md](PERFORMANCE.md), [SCALING_STRATEGY.md](SCALING_STRATEGY.md) |
-| Operations runbook | [OPERATIONS.md](OPERATIONS.md) |
-| Testing | [TESTING.md](TESTING.md) |
-| Selling and onboarding clients | [CLIENT_ONBOARDING.md](CLIENT_ONBOARDING.md), [SALES_PLAYBOOK.md](SALES_PLAYBOOK.md) |
-| Status | [TASKS.md](TASKS.md), [PROGRESS.md](PROGRESS.md), [ROADMAP.md](ROADMAP.md), [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md), [OVERNIGHT_REPORT.md](OVERNIGHT_REPORT.md) |
+| Architecture, diagrams, module map | [ARCHITECTURE.md](docs/ARCHITECTURE.md), [SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md) |
+| Decisions (ADRs) and assumptions | [ARCHITECTURE_DECISIONS.md](docs/ARCHITECTURE_DECISIONS.md), [ASSUMPTIONS.md](docs/ASSUMPTIONS.md) |
+| Database, RLS, indexes | [DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md) |
+| Security and threat model | [SECURITY.md](docs/SECURITY.md) |
+| Configuration (every env var) | [ENVIRONMENT.md](docs/ENVIRONMENT.md), [.env.example](.env.example) |
+| Deployment, backups, DR | [DEPLOYMENT.md](docs/DEPLOYMENT.md), [DISASTER_RECOVERY.md](docs/DISASTER_RECOVERY.md) |
+| Performance and scaling | [PERFORMANCE.md](docs/PERFORMANCE.md), [SCALING_STRATEGY.md](docs/SCALING_STRATEGY.md) |
+| Operations runbook | [OPERATIONS.md](docs/OPERATIONS.md) |
+| Testing | [TESTING.md](docs/TESTING.md) |
+| Onboarding a business | [CLIENT_ONBOARDING.md](docs/CLIENT_ONBOARDING.md) |
+| Status and plans | [ROADMAP.md](docs/ROADMAP.md), [PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md) |
+
+## License
+
+[MIT](LICENSE)
