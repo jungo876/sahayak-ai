@@ -79,6 +79,13 @@ erDiagram
   duplicate deliveries are no-ops.
 - Chat never holds a transaction during the LLM call, so a slow provider can't exhaust the
   pool.
+- **Message order never relies on timestamps alone.** `now()` is the transaction's start time,
+  so a customer message and the AI reply written in one transaction used to share a
+  `created_at`, and their order was left to chance (the inbox could show the reply above the
+  question). Messages now carry an identity column `seq`, `created_at` defaults to
+  `clock_timestamp()`, and every message query orders by `(created_at, seq)`. Migration
+  `20261213000005_message_ordering.sql`; the bug only appeared on a fresh database, which is
+  why it failed in CI and passed locally.
 - Connections use postgres.js pooling (`DATABASE_POOL_MAX`), `statement_timeout` (default
   15s), `idle_timeout` and `max_lifetime`. For transaction-mode poolers (Supavisor :6543 or
   PgBouncer), set `DATABASE_PREPARED_STATEMENTS=false`. `SET LOCAL` and `set_config(..., true)`

@@ -133,11 +133,11 @@ export async function chat(params: ChatParams): Promise<ChatReply> {
       } else {
         const rows = await tx<{ role: "user" | "assistant" | "agent"; content: string }[]>`
           select role, content from (
-            select role, content, created_at from app.messages
+            select role, content, created_at, seq from app.messages
             where tenant_id = ${params.tenantId} and conversation_id = ${conversationId}
               and (${params.existingUserMessageId ?? null}::uuid is null or id <> ${params.existingUserMessageId ?? null}::uuid)
-            order by created_at desc limit ${e.AI_HISTORY_MESSAGES}
-          ) m order by created_at asc`;
+            order by created_at desc, seq desc limit ${e.AI_HISTORY_MESSAGES}
+          ) m order by created_at asc, seq asc`;
         // Staff replies count as the business's side of the conversation.
         history = rows.map((r) => ({ role: r.role === "user" ? "user" : "assistant", content: r.content.slice(0, 2000) }));
       }
@@ -300,7 +300,7 @@ export async function getConversationMessages(user: DbUser, tenantId: string, co
     >`
       select id, role, content, sources, outcome, model, created_at from app.messages
       where tenant_id = ${tenantId} and conversation_id = ${conversationId}
-      order by created_at asc limit 500`;
+      order by created_at asc, seq asc limit 500`;
   });
 }
 
@@ -314,6 +314,6 @@ export async function getVisitorMessages(tenantId: string, conversationId: strin
     return tx<{ id: string; role: string; content: string; sources: ChatSource[]; created_at: Date }[]>`
       select id, role, content, sources, created_at from app.messages
       where tenant_id = ${tenantId} and conversation_id = ${conversationId}
-      order by created_at asc limit 200`;
+      order by created_at asc, seq asc limit 200`;
   });
 }

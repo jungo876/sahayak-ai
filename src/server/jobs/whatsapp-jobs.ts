@@ -76,7 +76,7 @@ export async function whatsappReply(job: Job): Promise<void> {
   // Already answered (job re-delivered after the reply was stored)?
   const answered = await withServiceTx((tx) => tx`
     select 1 from app.messages where tenant_id = ${tenantId} and conversation_id = ${conversationId}
-      and role in ('assistant', 'agent') and created_at > (select created_at from app.messages where id = ${messageId})`);
+      and role in ('assistant', 'agent') and seq > (select seq from app.messages where id = ${messageId})`);
   if (answered.length) return;
 
   let text: string;

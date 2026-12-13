@@ -61,7 +61,7 @@ export async function listInbox(
     left join app.leads l on l.id = c.lead_id
     left join app.profiles p on p.user_id = c.assigned_to
     left join lateral (
-      select content, role from app.messages where conversation_id = c.id order by created_at desc limit 1
+      select content, role from app.messages where conversation_id = c.id order by created_at desc, seq desc limit 1
     ) m on true
     where c.tenant_id = ${actor.tenantId} and c.channel <> 'dashboard'
       and c.status = ${q.status ?? "open"}
@@ -114,7 +114,7 @@ export async function getThread(actor: Actor, id: string, markRead = true) {
       select m.id, m.role, m.content, m.sources, m.outcome, p.full_name as author, m.delivery_status, m.created_at
       from app.messages m left join app.profiles p on p.user_id = m.author_user_id
       where m.tenant_id = ${actor.tenantId} and m.conversation_id = ${id}
-      order by m.created_at asc limit 500`;
+      order by m.created_at asc, m.seq asc limit 500`;
     return {
       canSendFreeText: conv.channel !== "whatsapp" || withinServiceWindow(conv.last_customer_message_at),
       messages: msgs.map<InboxMessage>((m) => ({
