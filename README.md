@@ -1,7 +1,7 @@
 # Sahayak AI — AI Business Automation Platform
 
 ![CI](https://github.com/jungo876/sahayak-ai/actions/workflows/ci.yml/badge.svg)
-![tests](https://img.shields.io/badge/tests-187-3ecf8e)
+![tests](https://img.shields.io/badge/tests-192-3ecf8e)
 ![license](https://img.shields.io/badge/license-MIT-lightgrey)
 
 **An AI front office for Indian small businesses.** It answers customers on the website and WhatsApp
@@ -31,7 +31,7 @@ The product name is white-label (`NEXT_PUBLIC_APP_NAME`).
 | **Stack** | Next.js 16 (App Router) · TypeScript · Tailwind CSS 4 · Supabase (Postgres 17 + pgvector, Auth, Storage) · Redis · postgres.js · Zod |
 | **AI** | Anthropic Claude (official SDK) or any OpenAI-compatible API (OpenAI, Groq, OpenRouter, Gemini, **local Ollama — free**) |
 | **Jobs** | Postgres queue (`FOR UPDATE SKIP LOCKED`) + separate worker process |
-| **Tests** | 86 unit · 68 integration (real DB/Redis/SMTP/storage) · 24 HTTP API · 9 Playwright E2E |
+| **Tests** | 90 unit · 69 integration (real DB/Redis/SMTP/storage) · 24 HTTP API · 9 Playwright E2E |
 
 > **Status:** the codebase is production-oriented and fully tested locally. It has **not** been
 > deployed to a public environment or load-tested at production scale.
@@ -44,6 +44,9 @@ The product name is white-label (`NEXT_PUBLIC_APP_NAME`).
 - **Hybrid RAG:** pgvector similarity and Postgres full-text search, merged with reciprocal rank
   fusion. Answers carry validated citations, and retrieved documents are treated as data, not
   instructions, to defend against prompt injection.
+- **No invented answers:** "don't make things up" is also enforced in code. When no document matches,
+  only small talk, a handoff or a fact from the owner's own instructions is sent. Anything else,
+  such as a made-up price from a small model, is replaced with an offer to take the customer's details.
 - **A job queue without a broker:** a Postgres queue (`FOR UPDATE SKIP LOCKED`) with retries,
   backoff and exactly-once workflow steps, run by a separate worker process.
 - **Provider-agnostic AI:** Claude, any OpenAI-compatible API, or free local Ollama, with fallback

@@ -70,6 +70,9 @@ describe("two-way WhatsApp + shared inbox", () => {
     await setPlanLimits(a.tenantId, { whatsapp_enabled: true });
     const owner = await actorFor(a.owner, a.tenantId, "owner");
     await connectWhatsApp(owner, channelAccountSchema.parse({ phoneNumberId: PNID_A, displayPhone: "9876500000" }));
+    // No documents here, so the fake model's answer must come from the owner's own instructions.
+    await withServiceTx((tx) => tx`
+      update app.ai_settings set system_instructions = 'Opening hours: 9am to 7pm.' where tenant_id = ${a.tenantId}`);
   });
   afterAll(async () => {
     setWhatsAppProviderForTests(undefined);
@@ -165,6 +168,13 @@ describe("two-way WhatsApp + shared inbox", () => {
     await expect(getThread(b.ownerActor, conv.id)).rejects.toMatchObject({ status: 404 });
     await expect(replyToConversation(b.ownerActor, conv.id, "x")).rejects.toMatchObject({ status: 404 });
     await expect(updateConversation(b.ownerActor, conv.id, { status: "closed" })).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("replaces an invented answer with a handoff when the business has given no such fact", async () => {
+    const r = await chat({ tenantId: b.tenantId, limits: b.ownerActor.limits, channel: "widget", message: "What are your timings?", visitorId: "visitor_no_facts" });
+    expect(r.outcome).toBe("no_context");
+    expect(r.answer).not.toContain("9am");
+    expect(r.answer).toMatch(/don't have that information/);
   });
 
   it("website widget: human takeover stops AI replies and the visitor sees staff messages", async () => {

@@ -5,7 +5,15 @@ import { logger, errorInfo } from "../observability/logger";
 import { checkRateLimit } from "../ratelimit/limiter";
 import { tooManyRequests } from "../http/errors";
 import { consumeQuota } from "../services/context";
-import { buildSystemPrompt, extractiveFallback, inferSources, processCitations, suggestsHandoff } from "./prompt";
+import {
+  buildSystemPrompt,
+  extractiveFallback,
+  inferSources,
+  isSafeWithoutSources,
+  noInformationReply,
+  processCitations,
+  suggestsHandoff,
+} from "./prompt";
 import { estimateCostUsd, generate, isChatConfigured } from "./registry";
 import { retrieve, toChatSources } from "./retrieval";
 import { AiNotConfiguredError, type ChatTurn } from "./types";
@@ -210,6 +218,22 @@ export async function chat(params: ChatParams): Promise<ChatReply> {
           cited = inferSources(answer, sources, prep.retrieval.chunks.map((c) => c.content));
         }
         outcome = sources.length === 0 ? "no_context" : "ok";
+        // Nothing was retrieved, so a factual answer can only be made up.
+        // ("general" mode explicitly allows labelled general information.)
+        if (
+          outcome === "no_context" &&
+          prep.settings.fallback_behavior === "handoff" &&
+          !isSafeWithoutSources({
+            answer,
+            message,
+            assistantName: prep.settings.assistant_name,
+            instructions: prep.settings.system_instructions,
+            history: prep.history.map((h) => h.content),
+          })
+        ) {
+          logger.warn({ model, channel: params.channel }, "ungrounded_answer_replaced");
+          answer = noInformationReply(message);
+        }
       }
     } catch (err) {
       if (err instanceof AiNotConfiguredError) throw serviceUnavailable("The AI assistant is not configured");

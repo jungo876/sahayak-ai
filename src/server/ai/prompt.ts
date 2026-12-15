@@ -146,6 +146,49 @@ export function suggestsHandoff(answer: string): boolean {
   return HANDOFF_PATTERNS.some((re) => re.test(answer));
 }
 
+/** Digit runs with separators removed, so "Rs 6,500" and "6500" compare equal. ASCII and Devanagari. */
+function figures(text: string): Set<string> {
+  const ascii = text.replace(/[\u0966-\u096f]/g, (d) => String(d.charCodeAt(0) - 0x0966));
+  return new Set((ascii.match(/\d[\d,]*/g) ?? []).map((n) => n.replace(/,/g, "")));
+}
+
+const SMALL_TALK =
+  /^(hi+|hey+|hello|namaste|namaskar|good (morning|afternoon|evening|night)|how are you|thanks?( you)?( so much| a lot)?|ok(ay)?|great|bye|dhanyavaad|shukriya|theek hai|नमस्ते|नमस्कार|धन्यवाद|शुक्रिया|ठीक है)([\s,]+(there|sir|madam|ji|team|जी))*[\s!.,?🙏👍😊]*$/iu;
+
+/**
+ * Whether an answer written WITHOUT any retrieved source may be sent. Rule 1 of the prompt
+ * already forbids inventing facts, but a prompt is a request, not a guarantee: small models
+ * make up prices ("$1,500") and opening days ("closed on Sunday") when retrieval is empty.
+ *
+ * Allowed: small talk, an honest "I don't know / the team will help", or an answer built on a
+ * figure the owner put in the assistant's instructions (such as an emergency number). Any
+ * other figure, or an unfilled placeholder such as "[Phone Number]", is never allowed.
+ */
+export function isSafeWithoutSources(p: {
+  answer: string;
+  message: string;
+  assistantName: string;
+  instructions: string;
+  history: string[];
+}): boolean {
+  if (/\[[A-Za-z][A-Za-z ]{2,30}\]/.test(p.answer)) return false;
+  const stated = [...figures(p.answer.replace(/^\s*\d{1,2}[.)]\s/gm, ""))];
+  const known = figures([p.message, p.instructions, ...p.history].join(" \n "));
+  if (stated.some((n) => !known.has(n))) return false;
+  const fromOwner = figures(p.instructions);
+  // "Hi Asha!" is small talk whatever the owner named the assistant.
+  const name = p.assistantName.trim();
+  const message = (name ? p.message.split(new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "iu")).join(" ") : p.message).trim();
+  return SMALL_TALK.test(message) || suggestsHandoff(p.answer) || stated.some((n) => fromOwner.has(n));
+}
+
+/** Sent instead of an answer that failed `isSafeWithoutSources`, in the customer's script. */
+export function noInformationReply(customerMessage: string): string {
+  return /[\u0900-\u097f]/.test(customerMessage)
+    ? "माफ़ कीजिए, मेरे पास इसकी जानकारी नहीं है। कृपया अपना नाम और फ़ोन नंबर या ईमेल छोड़ दें, हमारी टीम आपसे जल्द संपर्क करेगी।"
+    : "Sorry, I don't have that information. Please leave your name and phone number or email, and our team will get back to you.";
+}
+
 /** Answer built from retrieved text when every LLM provider is unavailable. */
 export function extractiveFallback(sources: ChatSource[]): string {
   if (!sources.length) {

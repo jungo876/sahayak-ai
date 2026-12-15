@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { chunkSections, normalizeText } from "@/server/ai/chunker";
-import { buildSystemPrompt, extractiveFallback, processCitations, sanitizeForPrompt, suggestsHandoff } from "@/server/ai/prompt";
+import { buildSystemPrompt, extractiveFallback, isSafeWithoutSources, noInformationReply, processCitations, sanitizeForPrompt, suggestsHandoff } from "@/server/ai/prompt";
 import { rrfFuse, toOrTsQuery } from "@/server/ai/retrieval";
 import { hashEmbed, tokenize } from "@/server/ai/providers/local-hash";
 import { toVectorLiteral } from "@/server/db/client";
@@ -158,5 +158,38 @@ describe("source inference when the model omits citations", async () => {
   });
   it("attributes nothing when there is no real overlap", () => {
     expect(inferSources("Hello! How can I help you today?", srcs, contents)).toEqual([]);
+  });
+});
+
+describe("answers written without any source", () => {
+  const safe = (answer: string, message = "How much is a root canal, and are you open on Sunday?", history: string[] = []) =>
+    isSafeWithoutSources({ answer, message, history, assistantName: "Dr. Bot (AI)", instructions: "For pain, share the emergency number +91 90000 00000." });
+
+  it("blocks invented facts, with or without figures", () => {
+    // The first two are real replies from a 1B model when retrieval found nothing.
+    expect(safe("A root canal typically costs between $1,500 and $3,000.")).toBe(false);
+    expect(safe("We are closed on Sunday.")).toBe(false);
+    expect(safe("I don't have that information, but it is usually around 5,000.")).toBe(false);
+    expect(safe("Please contact us at [Phone Number] or [Email Address].")).toBe(false);
+    expect(safe("इसकी कीमत ₹६,५०० है।")).toBe(false);
+  });
+
+  it("allows small talk, honest replies and facts from the owner's instructions", () => {
+    expect(safe("Hello! How can I help you today?", "Hi there!")).toBe(true);
+    expect(safe("Hello! How can I help you today?", "hey dr. bot (ai)!")).toBe(true);
+    expect(safe("नमस्ते! मैं कैसे मदद कर सकती हूँ?", "नमस्ते")).toBe(true);
+    expect(safe("I don't have that information. Shall I connect you with our team?")).toBe(true);
+    expect(safe("For pain, please call +91 90000 00000 right away.", "I have severe pain")).toBe(true);
+    expect(safe("I don't have that information about Rs 6500 offers.", "Is there a Rs 6,500 offer?")).toBe(true);
+  });
+
+  it("does not treat a question that starts with a greeting as small talk", () => {
+    expect(safe("Yes, we do.", "Hi, do you do laser surgery?")).toBe(false);
+    expect(safe("Yes, we do.", "Dr. Bot (AI), do you do laser surgery?")).toBe(false);
+  });
+
+  it("replies in the customer's script and reads as a handoff", () => {
+    expect(safe(noInformationReply("What does it cost?"))).toBe(true);
+    expect(noInformationReply("इसकी कीमत क्या है?")).toMatch(/जानकारी नहीं/);
   });
 });
