@@ -8,6 +8,9 @@
 from the business's own documents, hands the chat to a person when needed, and turns every
 conversation into a tracked lead.
 
+**[Watch the 86-second walkthrough](https://sahayak-ai-six.vercel.app)**, recorded from the real app
+running locally with fictional data ([how it was recorded](demo/record.mjs)).
+
 ![Shared inbox: the AI answers a WhatsApp customer, and a team member can take over](public/product/inbox.png)
 
 | Owner dashboard | Sales pipeline (drag and drop) |
@@ -44,9 +47,10 @@ The product name is white-label (`NEXT_PUBLIC_APP_NAME`).
 - **Hybrid RAG:** pgvector similarity and Postgres full-text search, merged with reciprocal rank
   fusion. Answers carry validated citations, and retrieved documents are treated as data, not
   instructions, to defend against prompt injection.
-- **No invented answers:** "don't make things up" is also enforced in code. When no document matches,
-  only small talk, a handoff or a fact from the owner's own instructions is sent. Anything else,
-  such as a made-up price from a small model, is replaced with an offer to take the customer's details.
+- **A grounding check in code, not only in the prompt:** when no document matches, only small talk, a
+  handoff or a fact from the owner's own instructions is sent. Anything else, such as a made-up price,
+  is replaced with an offer to take the customer's details. When a document does match, the wording
+  still depends on the model, and a small local one can stretch it, so replies link to their source.
 - **A job queue without a broker:** a Postgres queue (`FOR UPDATE SKIP LOCKED`) with retries,
   backoff and exactly-once workflow steps, run by a separate worker process.
 - **Provider-agnostic AI:** Claude, any OpenAI-compatible API, or free local Ollama, with fallback

@@ -13,3 +13,4 @@ supabase/.temp
 supabase/.branches
 *.log
 load-test-results.json
+demo

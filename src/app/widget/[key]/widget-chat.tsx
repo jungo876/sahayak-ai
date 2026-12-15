@@ -53,7 +53,7 @@ const STRINGS = {
     send: "Send my details",
     sending: "Sending…",
     thanks: (b: string) => `Thanks! The ${b} team will contact you soon.`,
-    disclaimer: "{t.disclaimer}",
+    disclaimer: "AI answers can be imperfect — please confirm important details with the business.",
     placeholder: "Type your question…",
     team: "Team",
     sentToTeam: "Sent. A team member will reply here shortly.",
@@ -248,7 +248,7 @@ export function WidgetChat({
       ) : (
         <div className="flex-1" />
       )}
-      <p className="pb-1 text-center text-[10px] text-slate-400">AI answers can be imperfect — please confirm important details with the business.</p>
+      <p className="px-4 pb-1.5 text-center text-[10px] leading-snug text-slate-400">{t.disclaimer}</p>
     </div>
   );
 }

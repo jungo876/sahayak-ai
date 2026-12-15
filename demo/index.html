@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sahayak AI: recorded walkthrough</title>
+<meta name="description" content="A short recording of Sahayak AI: a website chat, a WhatsApp message, a human takeover and a booked appointment.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='4' fill='%234f46e5'/><path d='M4 5.5h8v5H7.5L5 12.6v-2.1H4z' fill='white'/></svg>">
+<style>
+:root { color-scheme: light dark; --bg:#f7f7fb; --card:#fff; --ink:#1a1b2e; --muted:#5b5e78; --line:#dfe0ec; --accent:#4338ca; --now:#eceafd }
+@media (prefers-color-scheme: dark) { :root { --bg:#11121c; --card:#191b29; --ink:#e7e8f2; --muted:#a2a5bd; --line:#2d3044; --accent:#a5a0fb; --now:#26254a } }
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.55 system-ui, "Segoe UI", Roboto, sans-serif }
+main { max-width:1120px; margin:0 auto; padding:44px 20px 72px }
+h1 { font-size:32px; line-height:1.2; letter-spacing:-.015em; margin:0 0 12px; text-wrap:balance }
+p { margin:0 0 12px; max-width:72ch } a { color:var(--accent) }
+.note { color:var(--muted); font-size:14.5px } .note b { color:var(--ink) }
+video { display:block; width:100%; aspect-ratio:16/9; margin:24px 0 20px; background:#f8fafc; border:1px solid var(--line); border-radius:10px }
+ol { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(4,1fr); gap:10px }
+li { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px 14px 14px }
+li[aria-current] { background:var(--now); border-color:var(--accent) }
+h2 { font-size:15.5px; line-height:1.35; margin:0 0 4px } li p { color:var(--muted); font-size:14px; line-height:1.5; margin:0 }
+h2 button { all:unset; cursor:pointer; display:block; width:100% } h2 button:hover { color:var(--accent) }
+h2 time { display:block; color:var(--accent); font-weight:500; font-size:13.5px; font-variant-numeric:tabular-nums }
+:focus-visible, h2 button:focus-visible { outline:2px solid var(--accent); outline-offset:3px; border-radius:3px }
+@media (max-width:980px) { ol { grid-template-columns:repeat(2,1fr) } }
+@media (max-width:560px) { main { padding-top:28px } h1 { font-size:26px } ol { grid-template-columns:1fr } video { margin:20px -20px 18px; width:calc(100% + 40px); border-width:1px 0; border-radius:0 } }
+</style>
+</head>
+<body>
+<main>
+  <h1>From a question on a website to a booked appointment</h1>
+  <p>Sahayak AI is a front office for small businesses in India. It answers customers on the website and on WhatsApp from the business's own documents, and staff can step in at any point.</p>
+  <p class="note"><b>This is a recording, not a hosted app.</b> It shows the real code running on a laptop, with its own database, job queue and worker. The clinic and its customers are fictional. The AI is a free open model on the same laptop. WhatsApp messages came from a test script through the app's signed webhook, so replies to them are marked "skipped" instead of being delivered. Only waiting time was cut. <a href="https://github.com/jungo876/sahayak-ai">Source code</a> · <a href="https://github.com/jungo876/sahayak-ai/blob/main/demo/record.mjs">How it was recorded</a></p>
+  <video id="video" src="/walkthrough.mp4" poster="/poster.jpg" controls playsinline muted preload="metadata" aria-describedby="chapters"></video>
+  <ol id="chapters">
+    <li data-id="chat"><h2>A visitor asks in the chat</h2><p>The answer comes from the clinic's own FAQ, and one click shows the passage behind it. The second question is in Hinglish.</p></li>
+    <li data-id="lead"><h2>They leave a number</h2><p>That creates a lead linked to the chat, so staff can read what was asked before they call.</p></li>
+    <li data-id="owner"><h2>The owner signs in</h2><p>New leads, open deals and AI usage. Postgres row-level security keeps each business's data apart.</p></li>
+    <li data-id="inbox"><h2>A WhatsApp message arrives</h2><p>The webhook checks its signature and queues a job. A separate worker finds the right passage and writes the reply.</p></li>
+    <li data-id="takeover"><h2>The dentist takes over</h2><p>Replying pauses the AI for this customer, so Neha's next message waits for a person.</p></li>
+    <li data-id="booking"><h2>The visit is booked</h2><p>A reminder is queued for 24 hours before the appointment.</p></li>
+    <li data-id="pipeline"><h2>The lead moves on</h2><p>Neha's card is dragged from New to Qualified.</p></li>
+    <li data-id="automations"><h2>Follow-ups ran on their own</h2><p>Each new lead started a workflow, and every run and message is logged.</p></li>
+  </ol>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>
