@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { sanitizeRequestId } from "@/server/observability/context";
 
 /**
  * Runs before page routes:
@@ -13,7 +14,9 @@ import { NextResponse, type NextRequest } from "next/server";
 const PROTECTED = ["/dashboard", "/admin", "/onboarding", "/reset-password", "/invite"];
 
 export async function proxy(request: NextRequest) {
-  const requestId = request.headers.get("x-request-id") ?? crypto.randomUUID();
+  // Same rule as API routes: a client-supplied id is kept only if it looks safe, so it
+  // cannot inject arbitrary text into logs or response headers.
+  const requestId = sanitizeRequestId(request.headers.get("x-request-id"));
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-request-id", requestId);
 

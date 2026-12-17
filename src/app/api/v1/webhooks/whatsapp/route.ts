@@ -1,6 +1,8 @@
+import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { route } from "@/server/http/handler";
-import { forbidden, payloadTooLarge } from "@/server/http/errors";
+import { forbidden } from "@/server/http/errors";
+import { readBodyLimited } from "@/server/http/request";
 import { env } from "@/server/config/env";
 import { withServiceTx } from "@/server/db/client";
 import { verifyMetaSignature } from "@/server/notifications/whatsapp";
@@ -18,10 +20,20 @@ import { handleInboundMessage, parseInboundMessages } from "@/server/services/wh
  *        number (app.channel_accounts), stored in the shared Inbox, linked to a lead and
  *        answered by the AI assistant while the conversation is in bot mode.
  */
+/** Meta's webhook batches are small; anything larger is not a genuine delivery. */
+const WEBHOOK_MAX_BYTES = 512 * 1024;
+
+function safeEqual(given: string | null, expected: string): boolean {
+  if (given === null) return false;
+  const a = Buffer.from(given);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 export const GET = route({ name: "webhooks.whatsapp.verify", auth: "none", csrf: false }, async (ctx) => {
   const url = new URL(ctx.req.url);
   const token = env().WHATSAPP_VERIFY_TOKEN;
-  if (token && url.searchParams.get("hub.mode") === "subscribe" && url.searchParams.get("hub.verify_token") === token) {
+  if (token && url.searchParams.get("hub.mode") === "subscribe" && safeEqual(url.searchParams.get("hub.verify_token"), token)) {
     return new Response(url.searchParams.get("hub.challenge") ?? "", { status: 200 });
   }
   throw forbidden("Verification failed");
@@ -34,8 +46,9 @@ export const POST = route(
   async (ctx) => {
     const secret = env().WHATSAPP_APP_SECRET;
     if (!secret) throw forbidden("Webhook not configured");
-    const raw = await ctx.req.text();
-    if (raw.length > 512 * 1024) throw payloadTooLarge("Payload too large");
+    // Streamed with a hard cap: this endpoint is unauthenticated until the signature is
+    // checked, so the body must never be buffered without a limit (see SECURITY.md, M4).
+    const raw = new TextDecoder().decode(await readBodyLimited(ctx.req, WEBHOOK_MAX_BYTES));
     if (!verifyMetaSignature(raw, ctx.req.headers.get("x-hub-signature-256"), secret)) throw forbidden("Invalid signature");
 
     type Payload = {
