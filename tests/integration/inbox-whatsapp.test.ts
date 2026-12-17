@@ -13,6 +13,7 @@ import { importLeadsCsv, mapHeaders, parseCsv } from "@/server/services/import";
 import { listLeads } from "@/server/services/leads";
 import { appointmentSchema, channelAccountSchema } from "@/lib/validation";
 import type { ChatRequest, ChatResult, LlmProvider } from "@/server/ai/types";
+import { UpstreamError } from "@/server/resilience";
 import { cleanupFixtures, closeAll } from "../helpers/fixtures";
 import { actorFor, cleanupTestPlans, makeBusiness, setPlanLimits } from "../helpers/actors";
 
@@ -125,6 +126,44 @@ describe("two-way WhatsApp + shared inbox", () => {
     expect(r?.messageId).toBeNull();
     await drain();
     expect(wa.texts.length).toBe(before);
+  });
+
+  it("still delivers the AI reply when the first send fails transiently (job retry)", async () => {
+    // Regression (2026-12-18 audit): the reply was stored before sending, so on retry the
+    // "already answered" guard returned early and the customer never got a reply.
+    class FlakyWhatsApp extends CapturingWhatsApp {
+      failuresLeft = 1;
+      override async sendText(msg: { to: string; body: string; fromPhoneNumberId?: string }) {
+        if (this.failuresLeft-- > 0) throw new UpstreamError("Meta Cloud API 503", 503, true);
+        this.texts.push({ to: msg.to, body: msg.body, from: msg.fromPhoneNumberId });
+        // Own id space: message external ids are unique per business.
+        return { providerMessageId: `wamid.flaky.${this.texts.length}`, delivered: true };
+      }
+    }
+    const flaky = new FlakyWhatsApp();
+    setWhatsAppProviderForTests(flaky);
+    try {
+      const customer = "919876500077";
+      const callsBefore = llm.calls.length;
+      const [m] = parseInboundMessages(inbound(PNID_A, customer, "wamid.in.flaky.1", "What are your timings?", "Asha Rao"));
+      expect((await handleInboundMessage(m))?.botReplyQueued).toBe(true);
+      await drain(); // first attempt: send throws, job is re-queued with backoff
+      expect(flaky.texts).toHaveLength(0);
+      await withServiceTx((tx) => tx`
+        update app.jobs set run_at = now()
+        where tenant_id = ${a.tenantId} and type = 'whatsapp.reply' and status = 'queued'`);
+      await drain(); // retry
+      expect(flaky.texts).toHaveLength(1);
+      expect(flaky.texts[0]).toMatchObject({ to: customer, body: "We are open 9am to 7pm." });
+      // The answer is generated once (no second AI call, no second message).
+      expect(llm.calls.length).toBe(callsBefore + 1);
+      const conv = (await listInbox(a.memberActor)).find((i) => i.contactPhone === `+${customer}`)!;
+      const thread = await getThread(a.memberActor, conv.id);
+      expect(thread.messages.map((x) => x.role)).toEqual(["user", "assistant"]);
+      expect(thread.messages[1].deliveryStatus).toBe("sent");
+    } finally {
+      setWhatsAppProviderForTests(wa);
+    }
   });
 
   it("ignores messages to numbers not connected to any business", async () => {

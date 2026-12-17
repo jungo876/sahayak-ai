@@ -1,5 +1,6 @@
 import { withServiceTx, jsonb } from "../db/client";
 import { chat } from "../ai/chat";
+import { suggestsHandoff } from "../ai/prompt";
 import { AppError } from "../http/errors";
 import { logger, errorInfo } from "../observability/logger";
 import { queueEmail, dashboardLink } from "../notifications/outbound";
@@ -61,6 +62,33 @@ async function send(conv: ConvRow, body: string) {
   }
 }
 
+/** Ask the AI for a reply and store it (or, over quota, store a polite hand-over message). */
+async function generateReply(
+  conv: ConvRow,
+  messageId: string,
+  message: string,
+): Promise<{ text: string; assistantMessageId: string; needsHuman: boolean }> {
+  try {
+    const reply = await chat({
+      tenantId: conv.tenant_id,
+      limits: conv.limits ?? {},
+      channel: "whatsapp",
+      message,
+      conversationId: conv.id,
+      visitorId: conv.visitor_id,
+      existingUserMessageId: messageId,
+    });
+    return { text: toWhatsAppText(reply.answer) || BUSY_TEXT, assistantMessageId: reply.messageId, needsHuman: reply.offerLeadCapture };
+  } catch (err) {
+    if (!(err instanceof AppError && err.status === 402)) throw err;
+    // AI quota reached: acknowledge politely and hand over to the team.
+    const [m] = await withServiceTx((tx) => tx<{ id: string }[]>`
+      insert into app.messages (tenant_id, conversation_id, role, content, outcome, sources)
+      values (${conv.tenant_id}, ${conv.id}, 'assistant', ${BUSY_TEXT}, 'error', ${jsonb([])}) returning id`);
+    return { text: BUSY_TEXT, assistantMessageId: m.id, needsHuman: true };
+  }
+}
+
 /** AI answer to an inbound WhatsApp message (bot mode). */
 export async function whatsappReply(job: Job): Promise<void> {
   const tenantId = job.tenant_id;
@@ -73,42 +101,26 @@ export async function whatsappReply(job: Job): Promise<void> {
   const [userMsg] = await withServiceTx((tx) => tx<{ content: string }[]>`
     select content from app.messages where tenant_id = ${tenantId} and id = ${messageId} and role = 'user'`);
   if (!userMsg) return;
-  // Already answered (job re-delivered after the reply was stored)?
-  const answered = await withServiceTx((tx) => tx`
-    select 1 from app.messages where tenant_id = ${tenantId} and conversation_id = ${conversationId}
-      and role in ('assistant', 'agent') and seq > (select seq from app.messages where id = ${messageId})`);
-  if (answered.length) return;
+  // Replies after this message. A job can be re-delivered after the reply was stored:
+  //  - staff answered, or our reply has a delivery outcome (sent / skipped / failed): done;
+  //  - our reply was stored but its send threw a transient error: send that same reply
+  //    again, without a second AI call (no double quota, no duplicate message).
+  const later = await withServiceTx((tx) => tx<{ id: string; role: string; content: string; outcome: string; delivery_status: string | null }[]>`
+    select id, role, content, outcome, delivery_status from app.messages
+    where tenant_id = ${tenantId} and conversation_id = ${conversationId}
+      and role in ('assistant', 'agent') and seq > (select seq from app.messages where id = ${messageId})
+    order by seq`);
+  if (later.some((m) => m.role === "agent" || m.delivery_status !== null)) return;
+  const pending = later.find((m) => m.role === "assistant");
 
-  let text: string;
-  let assistantMessageId: string | null = null;
-  let needsHuman = false;
-  try {
-    const reply = await chat({
-      tenantId,
-      limits: conv.limits ?? {},
-      channel: "whatsapp",
-      message: userMsg.content,
-      conversationId,
-      visitorId: conv.visitor_id,
-      existingUserMessageId: messageId,
-    });
-    text = toWhatsAppText(reply.answer);
-    assistantMessageId = reply.messageId;
-    needsHuman = reply.offerLeadCapture;
-    if (!text) text = BUSY_TEXT;
-  } catch (err) {
-    if (err instanceof AppError && err.status === 402) {
-      // AI quota reached: acknowledge politely and hand over to the team.
-      text = BUSY_TEXT;
-      needsHuman = true;
-      const [m] = await withServiceTx((tx) => tx<{ id: string }[]>`
-        insert into app.messages (tenant_id, conversation_id, role, content, outcome, sources)
-        values (${tenantId}, ${conversationId}, 'assistant', ${text}, 'error', ${jsonb([])}) returning id`);
-      assistantMessageId = m.id;
-    } else {
-      throw err;
-    }
-  }
+  const { text, assistantMessageId, needsHuman } = pending
+    ? {
+        text: toWhatsAppText(pending.content) || BUSY_TEXT,
+        assistantMessageId: pending.id,
+        // Same rule as a fresh reply (offerLeadCapture), from what was stored.
+        needsHuman: ["no_context", "degraded", "error"].includes(pending.outcome) || suggestsHandoff(pending.content),
+      }
+    : await generateReply(conv, messageId, userMsg.content);
 
   const result = await send(conv, text);
   await withServiceTx(async (tx) => {
