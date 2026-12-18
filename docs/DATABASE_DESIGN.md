@@ -8,6 +8,11 @@ private schema `app`. Migrations are in `supabase/migrations/` and apply in file
 | `20261130000001_core_schema.sql` | Tables, constraints, indexes, triggers |
 | `20261130000002_rls_and_functions.sql` | RLS policies, grants, security-definer functions, reference plans, storage bucket |
 | `20261130000003_security_hardening.sql` | Soft-delete guard, `enqueue_job` allow-list, plan-derived quotas, revoked sequence grants |
+| `20261130000004_inbox_whatsapp_appointments.sql` | `channel_accounts` (WhatsApp numbers), inbox columns on `conversations` and `messages` (including the `agent` role for staff replies), `appointments`, the `whatsapp` lead source, `ai_settings.widget_language` |
+| `20261213000005_message_ordering.sql` | `messages.seq` for a stable message order; `created_at` records the real insert time (`clock_timestamp()`) |
+
+Every table, column, index and function is listed in the generated
+[DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) (`npm run docs:schema`). This file explains the design.
 
 ## Entity relationships
 
