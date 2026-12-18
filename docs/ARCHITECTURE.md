@@ -46,7 +46,7 @@ flowchart LR
   W -->|claim SKIP LOCKED| PG
   W --> S & EMB & MAIL & WA
   SVC --> AV
-  WA -->|status webhook, HMAC| API
+  WA -->|inbound messages + status webhook, HMAC| API
 ```
 
 ## Layering
@@ -98,8 +98,18 @@ sequenceDiagram
    (exponential backoff with jitter, transient errors only), then a circuit breaker, then the
    fallback provider. If everything fails, the answer is extracted from the retrieved text
    (`outcome=degraded`).
-3. **Persist** (short transaction). Validate citations against the supplied sources, then
-   store both messages, the usage and the cost estimate.
+3. **Ground** (in code, after generation). Citations are validated against the supplied
+   sources. When nothing was retrieved and the business's fallback is `handoff`, the answer is
+   kept only if it is small talk, a hand-off or a fact from the owner's own instructions
+   (`isSafeWithoutSources`). Anything else, such as an invented price, is replaced with an
+   offer to take the customer's details (`outcome=no_context`).
+4. **Persist** (short transaction). Store both messages, the usage and the cost estimate.
+
+Because step 3 needs the complete answer, replies are not streamed. Streaming would show
+customers text before it has been checked; see the roadmap for the options.
+
+If a team member has taken over the conversation (`mode=human`), none of this runs: the
+message is stored for the inbox and no AI call or quota is used.
 
 ### Document ingestion (asynchronous)
 
@@ -120,12 +130,45 @@ re-enqueue themselves with a delay measured on the DB clock. `notification.send`
 through the provider using the provider's idempotency key where available, and records the
 status in `outbound_messages` and the lead timeline.
 
+### Inbound WhatsApp message and the shared inbox
+
+```mermaid
+sequenceDiagram
+  participant M as Meta Cloud API
+  participant H as /webhooks/whatsapp
+  participant DB as Postgres
+  participant W as Worker
+  participant T as Team (Inbox)
+  M->>H: POST (X-Hub-Signature-256), body streamed, max 512 KB
+  H->>H: verify HMAC on the raw body
+  H->>DB: one tx: find business by phone_number_id, upsert the open conversation,<br/>insert message (unique wamid, retries ignored), link or create lead,<br/>enqueue whatsapp.reply if mode=bot
+  H-->>M: 200 {ok:true} (fast, so Meta doesn't retry)
+  W->>DB: claim whatsapp.reply
+  W->>W: chat() with channel=whatsapp (same RAG and grounding)
+  W->>M: send text (only within 24 h of the customer's last message)
+  W->>DB: delivery status; if the AI couldn't answer, needs_attention + email the team
+  T->>DB: take over (mode=human), reply, hand back to AI
+```
+
+- Code: `src/app/api/v1/webhooks/whatsapp/route.ts`, `src/server/services/whatsapp-inbound.ts`,
+  `src/server/jobs/whatsapp-jobs.ts`, `src/server/services/inbox.ts`.
+- **One business per number:** `app.channel_accounts.external_id` (Meta's `phone_number_id`)
+  is unique across businesses, so a message can't be routed to the wrong tenant.
+- **Retries:** Meta retries webhooks, so messages are deduplicated by `wamid`. The reply job is
+  at-least-once: if a send fails transiently, the stored reply is resent on retry without a
+  second AI call.
+- **Website chats** use the same inbox. When staff take over a widget chat, the widget picks up
+  their replies by polling `GET /public/conversations/{id}`.
+- **Limitation:** replies go out from the business's first connected number, not necessarily
+  the one the customer wrote to. See the roadmap.
+
 ## Synchronous vs asynchronous
 
 | Operation | Mode | Why |
 |---|---|---|
 | CRUD, settings, auth | Sync | Fast, and the user needs the result. |
-| Chat answer | Sync (bounded by timeouts) | Interactive. Retries and fallback stay within the request budget. |
+| Chat answer (website, dashboard) | Sync (bounded by timeouts) | Interactive. Retries and fallback stay within the request budget. |
+| Chat answer (WhatsApp) | **Async** (`whatsapp.reply` job) | The webhook must answer Meta quickly; the reply is sent through the API afterwards. |
 | Document extraction and embedding | **Async** | Seconds to minutes. Retries are needed and request threads mustn't be held. |
 | Emails and WhatsApp | **Async** | External latency and failures. Retries with idempotency keys. |
 | Workflow steps and waits | **Async** | Delays of minutes to days, and must survive restarts. |
@@ -146,7 +189,9 @@ status in `outbound_messages` and the lead timeline.
 - The `app` schema is **not exposed** through Supabase's REST API. Only the server talks to
   Postgres.
 
-See [DATABASE_DESIGN.md](DATABASE_DESIGN.md) and [SECURITY.md](SECURITY.md).
+See [DATABASE_DESIGN.md](DATABASE_DESIGN.md), the table-by-table
+[DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) and [SECURITY.md](SECURITY.md). Every HTTP endpoint is
+listed in [API_DOCUMENTATION.md](API_DOCUMENTATION.md).
 
 ## Configuration and providers
 

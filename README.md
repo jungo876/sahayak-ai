@@ -1,7 +1,7 @@
 # Sahayak AI — AI Business Automation Platform
 
 ![CI](https://github.com/jungo876/sahayak-ai/actions/workflows/ci.yml/badge.svg)
-![tests](https://img.shields.io/badge/tests-192-3ecf8e)
+![tests](https://img.shields.io/badge/tests-201-3ecf8e)
 ![license](https://img.shields.io/badge/license-MIT-lightgrey)
 
 **An AI front office for Indian small businesses.** It answers customers on the website and WhatsApp
@@ -34,7 +34,7 @@ The product name is white-label (`NEXT_PUBLIC_APP_NAME`).
 | **Stack** | Next.js 16 (App Router) · TypeScript · Tailwind CSS 4 · Supabase (Postgres 17 + pgvector, Auth, Storage) · Redis · postgres.js · Zod |
 | **AI** | Anthropic Claude (official SDK) or any OpenAI-compatible API (OpenAI, Groq, OpenRouter, Gemini, **local Ollama — free**) |
 | **Jobs** | Postgres queue (`FOR UPDATE SKIP LOCKED`) + separate worker process |
-| **Tests** | 90 unit · 69 integration (real DB/Redis/SMTP/storage) · 24 HTTP API · 9 Playwright E2E |
+| **Tests** | 98 unit · 70 integration (real DB/Redis/SMTP/storage) · 24 HTTP API · 9 Playwright E2E |
 
 > **Status:** the codebase is production-oriented and fully tested locally. It has **not** been
 > deployed to a public environment or load-tested at production scale.
@@ -122,11 +122,26 @@ Prerequisites:
 npm install
 npm run db:start                # local Supabase (Postgres+pgvector, Auth, Storage, Mailpit); applies migrations
 docker run -d --name aiba-redis -p 6379:6379 redis:7-alpine
-cp .env.example .env.local      # then paste the anon + service keys printed by db:start
+cp .env.example .env.local      # Windows PowerShell: copy .env.example .env.local
+                                # then paste the anon + service keys printed by db:start
+                                # (shown again any time by: npx supabase status)
 npm run seed:demo               # demo business, users and leads (fictional data)
 npm run dev                     # http://localhost:3000
 npm run worker                  # in a second terminal: processes documents, workflows, emails
 ```
+
+After a restart, bring the services back with `npm run db:start` and `docker start aiba-redis`
+(start Docker Desktop first).
+
+**Check that it works:** http://localhost:3000/api/v1/health/ready should return
+`{"status":"ready",…}` with the database and Redis both `ok`. Then sign in as the demo owner
+below, upload a document under **Knowledge base**, wait for it to show as ready (the worker
+processes it), and ask the **AI assistant** about it.
+
+The default `.env.example` uses Ollama for both chat and document embeddings, so documents
+fail to process if Ollama isn't running. Without Ollama, set `EMBEDDING_PROVIDER=local_hash`
+(development only) so documents still process, and `LLM_PROVIDER=none`, so the assistant answers
+with extracts from your documents. [ENVIRONMENT.md](docs/ENVIRONMENT.md) covers every provider.
 
 Demo logins (password `DemoPassw0rd!`):
 
@@ -150,6 +165,21 @@ Emails sent locally appear in Mailpit at http://127.0.0.1:54324.
 | `npm run db:reset` · `db:migrate` | Reset the local DB, or apply migrations to `DATABASE_URL` |
 | `npm run seed:demo` · `admin:grant -- you@x.com` | Demo data and platform-admin grant |
 | `npm run load:test` | autocannon load test |
+| `npm run wa:simulate` | Send signed fake WhatsApp messages to the local webhook (no Meta account needed) |
+| `npm run docs:schema` | Regenerate [DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) from the database after a migration |
+
+### Running the tests
+
+```bash
+npm run check                 # typecheck + lint + unit tests: no services needed
+npm run test:integration      # needs Supabase + Redis running; stop the worker first
+npm run build && npm start    # then, with `npm run worker` in another terminal:
+npm run test:api
+npm run test:e2e              # first time: npx playwright install chromium
+```
+
+The integration tests run background jobs themselves, so a running worker would claim their
+jobs; stop it for that suite. [TESTING.md](docs/TESTING.md) has the details.
 
 ## Documentation
 
@@ -157,7 +187,8 @@ Emails sent locally appear in Mailpit at http://127.0.0.1:54324.
 |---|---|
 | Architecture, diagrams, module map | [ARCHITECTURE.md](docs/ARCHITECTURE.md), [SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md) |
 | Decisions (ADRs) and assumptions | [ARCHITECTURE_DECISIONS.md](docs/ARCHITECTURE_DECISIONS.md), [ASSUMPTIONS.md](docs/ASSUMPTIONS.md) |
-| Database, RLS, indexes | [DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md) |
+| HTTP API (every endpoint, auth, limits) | [API_DOCUMENTATION.md](docs/API_DOCUMENTATION.md) |
+| Database, RLS, indexes | [DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md), [DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) (generated, every table and column) |
 | Security and threat model | [SECURITY.md](docs/SECURITY.md) |
 | Configuration (every env var) | [ENVIRONMENT.md](docs/ENVIRONMENT.md), [.env.example](.env.example) |
 | Deployment, backups, DR | [DEPLOYMENT.md](docs/DEPLOYMENT.md), [DISASTER_RECOVERY.md](docs/DISASTER_RECOVERY.md) |
@@ -165,7 +196,8 @@ Emails sent locally appear in Mailpit at http://127.0.0.1:54324.
 | Operations runbook | [OPERATIONS.md](docs/OPERATIONS.md) |
 | Testing | [TESTING.md](docs/TESTING.md) |
 | Onboarding a business | [CLIENT_ONBOARDING.md](docs/CLIENT_ONBOARDING.md) |
-| Status and plans | [ROADMAP.md](docs/ROADMAP.md), [PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md) |
+| Status and plans | [DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md), [progress.md](docs/progress.md), [PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md) |
+| Working with AI assistants | [CLAUDE.md](CLAUDE.md) (rules and definition of done), [PROMPT_LIBRARY.md](docs/PROMPT_LIBRARY.md) (reusable prompts) |
 
 ## License
 

@@ -2,8 +2,8 @@
 
 | Suite | Command | Needs | Count | Covers |
 |---|---|---|---|---|
-| Unit | `npm test` | Nothing | 84 | Rate-limit algorithm and stores, retry, backoff and circuit breaker, chunking, prompt-injection sanitising and citations, RRF and tsquery safety, local embeddings, Zod validation (phones, URLs, passwords, workflows), malicious-file detection, templating, webhook HMAC, env validation, CSRF, client IP, body limits, provider response validation, open-redirect, widget tokens |
-| Integration | `npm run test:integration` | Local Supabase + Redis | 56 | **RLS tenant isolation and IDOR** at the DB and service level; roles and escalation; quotas under concurrency; pagination and search; dedupe; idempotency; **job queue** (SKIP LOCKED concurrency, retries, dead-lettering, lease recovery); **workflow engine** end-to-end with **real SMTP delivery to Mailpit**; **RAG** (ingestion through real storage, hybrid retrieval, cross-tenant retrieval isolation, injection neutralisation, provider fallback, degraded mode, quotas, visitor ownership) **including a run against real local models (Ollama)**; **Redis rate limiting across two instances**; security hardening |
+| Unit | `npm test` | Nothing | 98 | Rate-limit algorithm and stores, retry, backoff and circuit breaker, chunking, prompt-injection sanitising and citations, RRF and tsquery safety, local embeddings, Zod validation (phones, URLs, passwords, workflows), malicious-file detection, templating, webhook HMAC, env validation, CSRF, client IP, body limits, provider response validation, open-redirect, widget tokens |
+| Integration | `npm run test:integration` | Local Supabase + Redis | 70 | **RLS tenant isolation and IDOR** at the DB and service level; roles and escalation; quotas under concurrency; pagination and search; dedupe; idempotency; **job queue** (SKIP LOCKED concurrency, retries, dead-lettering, lease recovery); **workflow engine** end-to-end with **real SMTP delivery to Mailpit**; **RAG** (ingestion through real storage, hybrid retrieval, cross-tenant retrieval isolation, injection neutralisation, provider fallback, degraded mode, quotas, visitor ownership) **including a run against real local models (Ollama)**; **Redis rate limiting across two instances**; security hardening |
 | API (HTTP) | `npm run test:api` | Running app + worker | 24 | Health and headers, 401/redirects, generic login errors, **account lockout across IPs**, logout, CSRF, idempotent create, 422/413/400, **IDOR over HTTP**, forged tenant cookie, public widget, CORS, honeypot, **429 + Retry-After**, website allow-list, admin and metrics/cron/webhook protection |
 | E2E | `npm run test:e2e` | Running app + worker, Playwright | 9 | Marketing and contact form; protected redirects; **full owner journey** (sign up, onboarding, lead, note, status, pipeline, upload, processed, **AI answer citing the document**, widget lead capture, lead visible); workflow from template; admin guard; mobile layout |
 
@@ -24,8 +24,10 @@ npm run test:api && npm run test:e2e
 - E2E and API tests send random `X-Forwarded-For` values, so per-IP limits don't collide. This
   requires `TRUST_PROXY_HEADERS=true`, which is local only.
 
-## Results at the time of writing (2026-11-30)
-- Unit 86/86, Integration 68/68 (including real Ollama and the WhatsApp/inbox suite), API 24/24, E2E 9/9.
+## Latest results
+- **2026-12-18:** Unit 98/98, Integration 70/70, API 24/24, E2E 9/9 (see
+  [progress.md](progress.md) for exactly what ran on which code).
+- 2026-11-30: Unit 86/86, Integration 68/68 (including real Ollama and the WhatsApp/inbox suite), API 24/24, E2E 9/9.
 - Stop any running `npm run worker` before the integration suite: a live worker can pick up
   jobs that the tests run themselves.
 - Build OK; lint 0; typecheck 0; `npm audit` reports 0 vulnerabilities.
@@ -45,6 +47,11 @@ npm run test:api && npm run test:e2e
     attributed by content overlap (`inferSources`).
 11. Pipeline columns overflowed (found by screenshot review).
 12. A WhatsApp message counted twice as unread (once on arrival, once on the AI reply).
+13. (2026-12-18 audit) The WhatsApp webhook buffered unlimited bodies before checking their
+    size; an endless body hung the request for about 44 s, then gave a 500
+    (`tests/unit/webhook-and-proxy-hardening.test.ts`).
+14. (2026-12-18 audit) A WhatsApp AI reply was lost when the first send failed transiently,
+    because the retry thought it had already been answered (`tests/integration/inbox-whatsapp.test.ts`).
 
 ## Known flakiness
 The E2E owner journey calls the **real configured LLM**. On the first run after a local model
